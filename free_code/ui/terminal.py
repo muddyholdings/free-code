@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from rich.console import Console
+from rich.markup import escape
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.syntax import Syntax
@@ -48,28 +49,28 @@ def print_model_info(provider: str, model: str) -> None:
 
 def print_error(message: str) -> None:
     """Print an error message."""
-    console.print(f"[error]Error:[/error] {message}")
+    console.print(f"[error]Error:[/error] {escape(str(message))}")
 
 
 def print_warning(message: str) -> None:
     """Print a warning message."""
-    console.print(f"[warning]Warning:[/warning] {message}")
+    console.print(f"[warning]Warning:[/warning] {escape(str(message))}")
 
 
 def print_success(message: str) -> None:
     """Print a success message."""
-    console.print(f"[success]{message}[/success]")
+    console.print(f"[success]{escape(str(message))}[/success]")
 
 
 def print_info(message: str) -> None:
     """Print an info message."""
-    console.print(f"[info]{message}[/info]")
+    console.print(f"[info]{escape(str(message))}[/info]")
 
 
 def print_tool_call(tool_name: str, args: dict) -> None:
     """Print a tool call notification."""
     args_str = ", ".join(f"{k}={repr(v)[:60]}" for k, v in args.items() if not k.startswith("_"))
-    console.print(f"\n[tool]> {tool_name}[/tool]({args_str})")
+    console.print(f"\n[tool]> {escape(tool_name)}[/tool]({escape(args_str)})")
 
 
 def print_tool_result(result: str, collapsed: bool = False) -> None:
@@ -77,10 +78,10 @@ def print_tool_result(result: str, collapsed: bool = False) -> None:
     if collapsed and len(result) > 500:
         lines = result.split("\n")
         preview = "\n".join(lines[:10])
-        console.print(f"[dim]{preview}[/dim]")
+        console.print(f"[dim]{escape(preview)}[/dim]")
         console.print(f"[dim]  ... ({len(lines)} lines total)[/dim]")
     else:
-        console.print(f"[dim]{result}[/dim]")
+        console.print(f"[dim]{escape(str(result))}[/dim]")
 
 
 def print_markdown(text: str) -> None:

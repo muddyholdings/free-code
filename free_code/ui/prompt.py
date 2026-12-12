@@ -40,14 +40,26 @@ def setup_history() -> None:
     """Initialize readline history."""
     ensure_config_dir()
     history_file = str(HISTORY_FILE)
+    # A history file the local readline cannot parse (macOS libedit reading a
+    # GNU readline file, or a truncated one) raises OSError [Errno 22]. That
+    # crashed the CLI at start (free-code reports, 0.3.1). History is a
+    # convenience: start without it rather than not start at all.
     try:
         readline.read_history_file(history_file)
     except FileNotFoundError:
         pass
+    except OSError:
+        pass
     readline.set_history_length(1000)
 
+    def _save_history() -> None:
+        try:
+            readline.write_history_file(history_file)
+        except OSError:
+            pass
+
     import atexit
-    atexit.register(readline.write_history_file, history_file)
+    atexit.register(_save_history)
 
 
 def get_input(prompt_str: str = "> ") -> Optional[str]:
