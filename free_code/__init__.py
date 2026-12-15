@@ -1,3 +1,3 @@
 """Free.ai Coder CLI — Free AI coding assistant."""
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"

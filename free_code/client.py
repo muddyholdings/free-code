@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Any, AsyncIterator, Dict, List, Optional
 
@@ -20,16 +21,93 @@ from free_code.models import get_model
 DEFAULT_TIMEOUT = 120.0
 
 KEY_URL = "https://free.ai/account/#api-keys"
+PRICING_URL = "https://free.ai/pricing/"
+
+# Words in a refusal that mean the account's tokens (not the request rate)
+# ran out: "No tokens remaining", "Daily limit reached", a per-tool cap.
+_TOKEN_WORDS = re.compile(r"token|credit|limit|cap|pool", re.I)
+_TOKEN_CODES = {"insufficient_credits", "cap_hit", "pool_empty", "tokens_reserved"}
 
 
-def api_error_message(provider: str, status: int, body: str) -> str:
+def _free_ai_url(url: Any) -> str:
+    """`url` if it is a free.ai https link, else ''. Never send a person
+    somewhere a response body named unless it is our own site."""
+    if not isinstance(url, str):
+        return ""
+    if re.match(r"^https://(www\.)?free\.ai(/[^\s]*)?$", url.strip()):
+        return url.strip()
+    return ""
+
+
+def classify_refusal(status: int, body: str, signed_in: bool) -> Dict[str, str]:
+    """What a free.ai refusal means for the person.
+
+    kind: 'signin' (signed out, or the server asks for an account),
+    'tokens' (signed in, tokens used up), 'monthly' (API key's monthly
+    request limit), 'key' (signed in, key refused), 'rate' (too many
+    requests), '' (not a refusal we explain). url: where to get more, the
+    server's own upgrade link when the body carries one."""
+    data: Any = None
+    try:
+        data = json.loads(body)
+    except Exception:
+        data = None
+    text, code, upgrade, signup = body or "", "", "", False
+    if isinstance(data, dict):
+        err = data.get("error")
+        parts = [data]
+        if isinstance(err, dict):
+            parts.insert(0, err)
+            text = str(err.get("error") or err.get("message") or "")
+        elif isinstance(err, str):
+            text = err
+        for part in parts:
+            code = code or str(part.get("code") or part.get("refusal_code") or "")
+            signup = signup or bool(part.get("requires_signup"))
+            upgrade = upgrade or _free_ai_url(part.get("upgrade_url"))
+            wall = part.get("reserve_wall")
+            if isinstance(wall, dict):
+                upgrade = upgrade or _free_ai_url(wall.get("upgrade_url"))
+    url = upgrade or PRICING_URL
+    kind = ""
+    if status == 401 or signup:
+        kind = "signin"
+    elif status in (402, 429):
+        if not signed_in:
+            kind = "signin"
+        elif re.search(r"month", text, re.I):
+            kind = "monthly"
+        elif status == 429 and code not in _TOKEN_CODES and re.search(r"rate limit|too many", text, re.I):
+            kind = "rate"
+        elif status == 402 or code in _TOKEN_CODES or _TOKEN_WORDS.search(text):
+            kind = "tokens"
+        else:
+            kind = "rate"
+    elif status == 403:
+        kind = "key" if signed_in else "signin"
+    return {"kind": kind, "url": url}
+
+
+def api_error_message(provider: str, status: int, body: str, signed_in: bool = False) -> str:
     """Turn an API error into a message that says what to do next."""
     msg = f"API error {status}: {body}"
-    if provider == "free.ai" and status in (401, 402, 403, 429):
-        what = "The free anonymous limit for today is used up." if status == 429 else "Free.ai needs a key for this request."
-        msg += (
-            f"\n{what} Get a free key (no card) at {KEY_URL}, then run: free-code login"
-        )
+    if provider != "free.ai":
+        return msg
+    r = classify_refusal(status, body, signed_in)
+    kind, url = r["kind"], r["url"]
+    if kind == "signin":
+        what = ("The free anonymous limit for today is used up." if status == 429
+                else "Free.ai needs a key for this request.")
+        msg += f"\n{what} Get a free key (no card) at {KEY_URL}, then run: free-code login"
+    elif kind == "tokens":
+        msg += (f"\nYour free daily tokens are used up. They refill at 00:00 UTC,"
+                f" or get more tokens at {url}")
+    elif kind == "monthly":
+        msg += f"\nYour API key's monthly request limit is used up. Get a higher limit at {url}"
+    elif kind == "key":
+        msg += f"\nFree.ai did not accept your key. Run free-code login, or make a new key at {KEY_URL}"
+    elif kind == "rate":
+        msg += "\nToo many requests at once. Wait a moment and try again."
     return msg
 
 
@@ -93,7 +171,7 @@ class CoderClient:
                         body = await response.aread()
                         yield {
                             "type": "error",
-                            "content": api_error_message(self.provider, response.status_code, body.decode(errors="replace")),
+                            "content": api_error_message(self.provider, response.status_code, body.decode(errors="replace"), signed_in=bool(self.headers.get("Authorization"))),
                         }
                         return
 
@@ -151,7 +229,7 @@ class CoderClient:
                         body = await response.aread()
                         yield {
                             "type": "error",
-                            "content": api_error_message(self.provider, response.status_code, body.decode(errors="replace")),
+                            "content": api_error_message(self.provider, response.status_code, body.decode(errors="replace"), signed_in=bool(self.headers.get("Authorization"))),
                         }
                         return
 
