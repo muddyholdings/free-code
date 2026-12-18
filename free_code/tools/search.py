@@ -22,7 +22,11 @@ def grep_search(
         include: Glob filter (e.g. '*.py').
         max_results: Maximum number of matches.
     """
-    search_path = path or _project_root or "."
+    from .file_ops import _resolve_path
+    try:
+        search_path = str(_resolve_path(path or ".", _project_root))
+    except (ValueError, RuntimeError, OSError) as exc:
+        return f"Error: {exc}"
 
     # Prefer ripgrep
     rg_path = shutil.which("rg")
@@ -43,7 +47,7 @@ def _search_rg(
     cmd = [rg_path, "--no-heading", "-n", "--color=never", "-m", str(max_results)]
     if include:
         cmd.extend(["-g", include])
-    cmd.extend([pattern, path])
+    cmd.extend(["--", pattern, path])
 
     try:
         result = subprocess.run(
@@ -75,7 +79,7 @@ def _search_grep(
     cmd = ["grep", "-rn", "--color=never"]
     if include:
         cmd.extend(["--include", include])
-    cmd.extend(["-m", str(max_results), pattern, path])
+    cmd.extend(["-m", str(max_results), "--", pattern, path])
 
     try:
         result = subprocess.run(

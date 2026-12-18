@@ -54,7 +54,7 @@ Names ending in ? are optional arguments.
 - Ask for confirmation before destructive operations
 - Be concise in explanations, verbose in code
 
-When you need to use a tool, respond with a JSON tool call in this format:
+To invoke a tool, respond with exactly one JSON object, without commentary or fences:
 {{"tool": "tool_name", "args": {{"arg1": "value1"}}}}
 
 After each tool result, analyze the output and decide the next step.
@@ -94,6 +94,7 @@ class Agent:
         self.tool_log: List[Dict[str, Any]] = []
         self.denied_for_approval = False
         self.tasks_done = 0
+        self._allow_json_call = True
         self.rc: Optional[rc_mod.RemoteControl] = None
         self.reader: Optional[rc_mod.TerminalReader] = None
 
@@ -151,6 +152,7 @@ class Agent:
 
     async def chat(self, user_message: str) -> None:
         """Process a user message through the agent loop."""
+        self.denied_for_approval = False
         self.last_error = ""
         self.last_response = ""
         if self.system is None:
@@ -172,17 +174,13 @@ class Agent:
             if not response_text:
                 break
 
-            tool_call = self._extract_tool_call(response_text)
+            tool_call = self._extract_tool_call(response_text) if self._allow_json_call else None
 
             if tool_call:
                 tool_name = str(tool_call["tool"])
                 tool_args = tool_call.get("args", {})
                 if not isinstance(tool_args, dict):
                     tool_args = {}
-
-                pre_text = response_text[:response_text.find('{"tool"')].strip()
-                if pre_text:
-                    self._say(pre_text)
 
                 result = await self._execute_tool(tool_name, tool_args)
 
@@ -216,22 +214,38 @@ class Agent:
 
     async def _get_response(self, system: Optional[str] = None) -> str:
         """Get a streaming response from the LLM."""
+        self._allow_json_call = True
         chunks: List[str] = []
         spinner = Spinner("dots", text="Thinking...")
 
         live_console = console if self.output == "rich" else Console(quiet=True)
         with Live(spinner, console=live_console, refresh_per_second=10, transient=True):
-            first_chunk = True
-            async for event in self.client.chat_stream(self.messages, system=system):
+            options = {}
+            native = self.config.get("native_tools") and self.client.provider in ("free.ai", "openai", "openrouter")
+            if native:
+                options["tools"] = [{"type": "function", "function": spec}
+                                    for spec in self.toolset.definitions()]
+                system = (system or "").replace(
+                    "To invoke a tool, respond with exactly one JSON object, without commentary or fences:",
+                    "Use the supplied function interface, one call at a time. Previous calls look like:")
+            name, arguments = "", ""
+            async for event in self.client.chat_stream(self.messages, system=system, **options):
                 event_type = event.get("type", "")
                 if self.rc is not None and self.rc.cancel.is_set():
                     return ""
 
                 if event_type == "text":
                     content = event.get("content", "")
-                    if first_chunk:
-                        first_chunk = False
                     chunks.append(content)
+                elif event_type == "tool_calls":
+                    for part in event["tool_calls"]:
+                        if not native or part.get("index", 0) != 0:
+                            self.last_error = "Unexpected tool request. Use one enabled function at a time."
+                            self._err(self.last_error)
+                            return ""
+                        function = part.get("function") or {}
+                        name += function.get("name") or ""
+                        arguments += function.get("arguments") or ""
 
                 elif event_type == "error":
                     self.last_error = str(event.get("content", "Unknown error"))
@@ -241,30 +255,29 @@ class Agent:
                 elif event_type == "done":
                     break
 
+        if native and (name or arguments):
+            try:
+                args = json.loads(arguments or "{}")
+                if not isinstance(args, dict) or name not in self.toolset.names():
+                    raise ValueError
+            except ValueError:
+                self.last_error = "Invalid tool request. No tool was run."
+                self._err(self.last_error)
+                return ""
+            return json.dumps({"tool": name, "args": args})
+        self._allow_json_call = not native
         return "".join(chunks)
 
     def _extract_tool_call(self, text: str) -> Optional[Dict[str, Any]]:
-        """Extract a tool call JSON from the response text."""
-        # Look for {"tool": "..."} pattern
-        start = text.find('{"tool"')
-        if start == -1:
+        """Only a standalone object can request a tool. Ignore code examples."""
+        try:
+            data = json.loads(text)
+        except (ValueError, RecursionError):
             return None
-
-        # Find the matching closing brace
-        depth = 0
-        for i in range(start, len(text)):
-            if text[i] == "{":
-                depth += 1
-            elif text[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        data = json.loads(text[start:i + 1])
-                        if "tool" in data:
-                            return data
-                    except json.JSONDecodeError:
-                        pass
-                    break
+        if (isinstance(data, dict) and isinstance(data.get("tool"), str)
+                and isinstance(data.get("args", {}), dict)
+                and set(data) <= {"tool", "args"}):
+            return data
         return None
 
     async def _execute_tool(
@@ -291,9 +304,9 @@ class Agent:
                 print(f"> {tool_name}", file=sys.stderr)
 
         if self.safe_mode:
-            if level == "write":
+            if level == "write" or tool_name == "run_tests":
                 show(); shown = True
-                if not self._confirm("Apply this change?", tool_name, rc_mod.args_preview(tool_name, tool_args)):
+                if not self._confirm("Run project tests?" if tool_name == "run_tests" else "Apply this change?", tool_name, rc_mod.args_preview(tool_name, tool_args)):
                     return None
             elif level == "shell":
                 cmd = tool_args.get("command", "")
@@ -328,12 +341,6 @@ class Agent:
                                  "preview": rc_mod.args_preview(tool_name, tool_args)})
         try:
             result, source = ts.execute(tool_name, dict(tool_args))
-        except TypeError:
-            clean = {k: v for k, v in tool_args.items() if not k.startswith("_")}
-            try:
-                result, source = ts.execute(tool_name, clean)
-            except Exception as e2:
-                result, source = f"Error executing {tool_name}: {e2}", "builtin"
         except Exception as e:
             result, source = f"Error executing {tool_name}: {e}", "builtin"
 

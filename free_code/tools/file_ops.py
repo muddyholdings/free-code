@@ -20,7 +20,10 @@ def file_read(
         offset: Start line (1-based).
         limit: Max lines to return.
     """
-    resolved = _resolve_path(path, _project_root)
+    try:
+        resolved = _resolve_path(path, _project_root)
+    except (OSError, RuntimeError, ValueError) as e:
+        return f"Error: {e}"
     if not resolved.exists():
         return f"Error: File not found: {resolved}"
     if not resolved.is_file():
@@ -57,7 +60,10 @@ def file_write(
         path: File path.
         content: Full file content.
     """
-    resolved = _resolve_path(path, _project_root)
+    try:
+        resolved = _resolve_path(path, _project_root)
+    except (OSError, RuntimeError, ValueError) as e:
+        return f"Error: {e}"
 
     try:
         resolved.parent.mkdir(parents=True, exist_ok=True)
@@ -83,7 +89,10 @@ def apply_patch(
         old_string: Exact string to find.
         new_string: Replacement string.
     """
-    resolved = _resolve_path(path, _project_root)
+    try:
+        resolved = _resolve_path(path, _project_root)
+    except (OSError, RuntimeError, ValueError) as e:
+        return f"Error: {e}"
     if not resolved.exists():
         return f"Error: File not found: {resolved}"
 
@@ -104,9 +113,12 @@ def apply_patch(
 
 
 def _resolve_path(path: str, project_root: Optional[str] = None) -> Path:
-    """Resolve a path, making it absolute relative to project root."""
+    """Resolve inside the project root, including after following symlinks."""
+    root = Path(project_root or Path.cwd()).resolve()
     p = Path(path)
-    if p.is_absolute():
-        return p
-    root = Path(project_root) if project_root else Path.cwd()
-    return (root / p).resolve()
+    resolved = (p if p.is_absolute() else root / p).resolve()
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        raise ValueError("Path is outside the project directory")
+    return resolved

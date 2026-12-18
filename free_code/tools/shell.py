@@ -65,7 +65,11 @@ def shell_command(
     if is_blocked(command):
         return f"Error: Command blocked for safety: {command}"
 
-    work_dir = cwd or _project_root or None
+    from .file_ops import _resolve_path
+    try:
+        work_dir = _resolve_path(cwd or ".", _project_root)
+    except (ValueError, RuntimeError, OSError) as exc:
+        return f"Error: {exc}"
 
     try:
         result = subprocess.run(

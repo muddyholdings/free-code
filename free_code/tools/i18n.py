@@ -78,6 +78,8 @@ def translate_file(path: str, target: str, source: str = "en", output_path: Opti
     root = Path(_project_root or ".").resolve()
     src = Path(path)
     src = (src if src.is_absolute() else root / src).resolve()
+    if root not in src.parents:
+        return "Error: refusing to read outside the project"
     if not src.is_file():
         return f"Error: file not found: {path}"
     suffix = src.suffix.lower()

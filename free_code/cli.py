@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 import click
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from free_code import __version__
 from free_code.config import (
@@ -322,6 +324,8 @@ def chat(cont: bool = False, resume_id: Optional[str] = None, rc_on: bool = Fals
             asyncio.run(agent.chat(user_input))
             if agent.last_error:
                 _hint_login_on_limit(agent.last_error)
+            elif agent.last_response:
+                _maybe_show_sponsor(agent)
             feedback_ui.maybe_rate(agent.tasks_done, agent.client.model)
         except KeyboardInterrupt:
             console.print("\n[dim]Interrupted.[/dim]")
@@ -401,6 +405,37 @@ def _hint_login_on_limit(error: str) -> None:
     if ans in ("", "y", "yes"):
         from free_code.auth import browser_login
         browser_login()
+
+
+def _maybe_show_sponsor(agent) -> None:
+    """Show at most one first-party sponsor after a successful interactive turn."""
+    from free_code.config import CONFIG_DIR, get_ad_install_id
+
+    if (not agent.config.get("ads", True) or agent.client.provider != "free.ai"
+            or not sys.stdout.isatty() or not sys.stdin.isatty() or os.getenv("CI")):
+        return
+    today = datetime.now(timezone.utc).date().isoformat()
+    try:
+        marker = CONFIG_DIR / "sponsor-day"
+        if marker.exists() and marker.read_text().strip() == today:
+            return
+        if getattr(agent, "_sponsor_checked", None) == today:
+            return
+        agent._sponsor_checked = today
+        ad = agent.client.fetch_sponsor_ad(get_ad_install_id())
+        if not ad:
+            return
+        marker.write_text(today)
+    except (OSError, ValueError):
+        return
+    line = Text()
+    line.append("Ad  ", style="dim")
+    line.append(ad["brand"], style="bold")
+    line.append("  " + ad["line"] + "  ")
+    line.append(ad["button_text"], style="bold underline link " + ad["click_url"])
+    console.print()
+    console.print(line, soft_wrap=True)
+    console.print(Text("Turn off sponsor messages: free-code config set ads false", style="dim"), soft_wrap=True)
 
 
 def _switch_model(agent, model_id: str) -> None:
@@ -513,6 +548,8 @@ def ask(question: tuple, print_mode: bool, auto_yes: bool, as_json: bool,
         asyncio.run(agent.chat(question_str))
         if agent.last_error:
             _hint_login_on_limit(agent.last_error)
+        elif agent.last_response:
+            _maybe_show_sponsor(agent)
     except KeyboardInterrupt:
         console.print("\n[dim]Interrupted.[/dim]")
     except Exception as e:
@@ -550,6 +587,8 @@ def run(task: tuple, print_mode: bool, auto_yes: bool, as_json: bool,
         asyncio.run(agent.chat(prompt))
         if agent.last_error:
             _hint_login_on_limit(agent.last_error)
+        elif agent.last_response:
+            _maybe_show_sponsor(agent)
         feedback_ui.maybe_rate(1, agent.client.model)
     except KeyboardInterrupt:
         console.print("\n[dim]Interrupted.[/dim]")

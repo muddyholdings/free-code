@@ -24,7 +24,11 @@ def list_files(
         max_depth: Maximum directory depth to traverse.
         max_files: Maximum number of files to return.
     """
-    root = Path(path or _project_root or ".").resolve()
+    from .file_ops import _resolve_path
+    try:
+        root = _resolve_path(path or ".", _project_root)
+    except (ValueError, RuntimeError, OSError) as exc:
+        return f"Error: {exc}"
     if not root.exists():
         return f"Error: Directory not found: {root}"
     if not root.is_dir():
@@ -68,6 +72,8 @@ def _walk(
         return
 
     for entry in entries:
+        if entry.is_symlink():
+            continue
         if len(results) >= max_files:
             return
 
@@ -97,7 +103,7 @@ def _walk(
 def _load_gitignore(root: Path) -> Optional[pathspec.PathSpec]:
     """Load .gitignore patterns from the project root."""
     gitignore_path = root / ".gitignore"
-    if not gitignore_path.exists():
+    if gitignore_path.is_symlink() or not gitignore_path.exists():
         return None
 
     try:

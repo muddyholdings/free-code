@@ -76,7 +76,11 @@ def build_context(
     # Include explicitly requested files first
     if include_files:
         for inc in include_files:
-            p = (root / inc).resolve()
+            try:
+                p = (root / inc).resolve()
+                p.relative_to(root.resolve())
+            except (OSError, ValueError, RuntimeError):
+                continue
             if p.exists() and p.is_file():
                 content = _read_file(p)
                 tokens = count_tokens(content)
@@ -95,7 +99,12 @@ def build_context(
         if rel in included:
             continue
 
-        content = _read_file(f)
+        try:
+            resolved = f.resolve()
+            resolved.relative_to(root.resolve())
+        except (OSError, ValueError, RuntimeError):
+            continue
+        content = _read_file(resolved)
         tokens = count_tokens(content)
 
         if used_tokens + tokens > budget:

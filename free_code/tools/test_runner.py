@@ -98,12 +98,22 @@ def run_tests(
         if framework is None:
             return "Error: Could not detect test framework. Specify --framework."
 
-    cmd, desc = get_test_command(framework, path, _project_root)
+    import shlex
+    from .file_ops import _resolve_path
+
+    if path:
+        if path.startswith("-"):
+            return "Error: Expected a test target, not a command option."
+        try:
+            _resolve_path(path, _project_root)
+        except (ValueError, RuntimeError, OSError) as exc:
+            return f"Error: {exc}"
+    cmd, desc = get_test_command(framework, shlex.quote(path) if path else None, _project_root)
 
     try:
         result = subprocess.run(
-            cmd,
-            shell=True,
+            shlex.split(cmd),
+            shell=False,
             capture_output=True,
             text=True,
             timeout=300,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -26,6 +27,7 @@ DEFAULTS: Dict[str, Any] = {
     "feedback": None,       # None = not asked yet; True/False after the first-run prompt
     "manifest": True,       # fetch the server tool manifest (cached, validated)
     "update_check": True,   # once-a-day "newer version" notice
+    "ads": True,            # first-party sponsor lines on the free tier only
 }
 
 PROVIDER_ENDPOINTS = {
@@ -73,6 +75,8 @@ def load_config() -> Dict[str, Any]:
         config["provider"] = env_provider
     if env_model := os.environ.get("FREE_CODE_MODEL"):
         config["model"] = env_model
+    if env_ads := os.environ.get("FREE_CODE_ADS"):
+        config["ads"] = env_ads.strip().lower() not in ("0", "false", "no", "off")
     return config
 
 
@@ -108,6 +112,19 @@ def set_config_value(key: str, value: str) -> None:
         value = int(value)  # type: ignore
     config[key] = value
     save_config(config)
+
+
+def get_ad_install_id() -> str:
+    """Keep sponsor state separate from credentials and runtime overrides."""
+    ensure_config_dir()
+    path = CONFIG_DIR / "sponsor-id"
+    try:
+        with path.open("x") as stream:
+            value = str(uuid.uuid4())
+            stream.write(value)
+            return value
+    except FileExistsError:
+        return str(uuid.UUID(path.read_text().strip()))
 
 
 def get_api_url(config: Optional[Dict[str, Any]] = None) -> str:

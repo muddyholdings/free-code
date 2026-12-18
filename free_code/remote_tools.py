@@ -310,6 +310,8 @@ def _resolve_read(project_root: Optional[str], rel: str) -> "Path | str":
     if not p.is_absolute():
         p = Path(project_root or ".") / rel
     p = p.resolve()
+    if Path(project_root or ".").resolve() not in p.parents:
+        return "Error: refusing to upload outside the project"
     if not p.is_file():
         return f"Error: file not found: {rel}"
     return p

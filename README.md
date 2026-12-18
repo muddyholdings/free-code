@@ -82,6 +82,11 @@ free-code init
 | `free-code config` | Show current configuration |
 | `free-code config set key value` | Set a config value |
 
+Interactive Free.ai sessions can show one clearly labelled sponsor line after
+a successful turn, at most once per UTC day. The line is not sent to the model.
+Turn it off with `free-code config set ads false` or `FREE_CODE_ADS=0`. It is
+not shown in print/JSON mode or when using another provider.
+
 Inside a session: `/model` (picker), `/models`, `/tools`, `/sessions`, `/resume`, `/feedback`, `/update`, `/compact`, `/clear`, `/diff`, `/status`, `/test`, `/files`, `/repo`, `/help`.
 
 ## Features
@@ -99,6 +104,19 @@ Inside a session: `/model` (picker), `/models`, `/tools`, `/sessions`, `/resume`
 - Tools shipped from a server manifest, so new tools and tool fixes arrive without a release (offline falls back to the built-in set)
 - Streaming output, context window optimization, repo map, .gitignore-aware discovery
 - Session sync with [web](https://free.ai/coder/) and cloud tasks on Free.ai's GPUs
+
+## Tool execution
+
+For OpenAI-compatible models that support function calls, enable
+`free-code config set native_tools true` (Free.ai, OpenAI, OpenRouter).
+The CLI accepts one function per step and applies the usual approvals.
+Set it to `false` for models that use plain JSON requests. In that mode
+only a standalone JSON object requests a tool. An example inside a longer
+answer stays text.
+
+File reads, edits, searches and command starting directories are limited to
+the project. Shell commands and project tests run with your OS permissions.
+Review them before approving, especially in unfamiliar repositories.
 
 ## Platform tools
 

@@ -14,7 +14,7 @@ from free_code.tools import TOOL_DEFINITIONS, TOOL_REGISTRY
 
 # Local tools that change files, run commands or commit: confirmed in safe mode.
 WRITE_TOOLS = {"file_write", "apply_patch", "git_commit"}
-SHELL_TOOLS = {"shell_command"}
+SHELL_TOOLS = {"shell_command", "run_tests"}
 # Local tools that send nothing off the machine and change nothing: never prompted.
 
 
@@ -61,6 +61,8 @@ class ToolSet:
         """none | write | shell | upload | mcp"""
         if name in self.remote:
             return self.remote[name].get("confirm", "none")
+        if name == "translate_file":
+            return "upload"
         if name in SHELL_TOOLS:
             return "shell"
         if name in WRITE_TOOLS:
@@ -95,6 +97,6 @@ class ToolSet:
         func: Optional[Callable[..., Any]] = TOOL_REGISTRY.get(name)
         if func is None:
             return f"Error: Unknown tool: {name}", "builtin"
-        call_args = dict(args)
+        call_args = {k: v for k, v in args.items() if not k.startswith("_")}
         call_args["_project_root"] = str(self.project_root)
         return str(func(**call_args)), "builtin"

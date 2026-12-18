@@ -90,6 +90,8 @@ def _walk_discover(
         return
 
     for entry in entries:
+        if entry.is_symlink():
+            continue
         if len(results) >= max_files:
             return
 
@@ -124,7 +126,7 @@ def _build_ignore_spec(root: Path) -> Optional[pathspec.PathSpec]:
 
     # Root .gitignore
     gitignore = root / ".gitignore"
-    if gitignore.exists():
+    if not gitignore.is_symlink() and gitignore.exists():
         try:
             patterns.extend(gitignore.read_text(errors="replace").splitlines())
         except OSError:

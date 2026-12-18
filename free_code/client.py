@@ -139,6 +139,42 @@ class CoderClient:
             async for event in self._stream_openai_compat(messages, system, tools):
                 yield event
 
+    def fetch_sponsor_ad(self, install_id: str) -> Optional[Dict[str, str]]:
+        """Fetch one first-party sponsor for interactive free.ai sessions.
+
+        This sends only a random install id and the account key needed to
+        exclude paying accounts. It never sends prompts, project paths, or
+        model output. Every network and response error is treated as no ad.
+        """
+        if self.provider != "free.ai":
+            return None
+        try:
+            response = httpx.get(
+                "https://free.ai/api/v1/code/advertising/slot/",
+                params={"install_id": install_id},
+                headers=self.headers,
+                timeout=2.0,
+                follow_redirects=False,
+            )
+            if response.status_code != 200:
+                return None
+            payload = response.json()
+            ad = payload.get("ad") if isinstance(payload, dict) else None
+            if not isinstance(ad, dict):
+                return None
+            brand = ad.get("brand")
+            line = ad.get("line")
+            button = ad.get("button_text")
+            url = ad.get("click_url")
+            if not all(isinstance(x, str) and x.strip() and x.isprintable() for x in (brand, line, button, url)):
+                return None
+            if not re.fullmatch(r"https://free\.ai/advertise/click/[A-Za-z0-9_.:-]{1,500}/", url):
+                return None
+            return {"brand": brand[:40], "line": line[:110],
+                    "button_text": button[:24], "click_url": url[:700]}
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+            return None
+
     async def _stream_openai_compat(
         self,
         messages: List[Dict[str, str]],
@@ -189,6 +225,9 @@ class CoderClient:
                                 return
                             try:
                                 data = json.loads(data_str)
+                                if data.get("error"):
+                                    yield {"type": "error", "content": str(data["error"])}
+                                    return
                                 delta = data.get("choices", [{}])[0].get("delta", {})
                                 if content := delta.get("content"):
                                     yield {"type": "text", "content": content}
@@ -196,10 +235,13 @@ class CoderClient:
                                     yield {"type": "tool_calls", "tool_calls": tool_calls}
                             except (json.JSONDecodeError, IndexError, KeyError):
                                 pass
+                    yield {"type": "error", "content": "Stream ended before completion. Retry the request."}
         except httpx.ConnectError:
             yield {"type": "error", "content": f"Cannot connect to {self.provider} API."}
         except httpx.TimeoutException:
             yield {"type": "error", "content": "Request timed out."}
+        except httpx.HTTPError as exc:
+            yield {"type": "error", "content": f"Network error talking to {self.provider} API: {exc.__class__.__name__}."}
 
     async def _stream_anthropic(
         self,
@@ -256,10 +298,13 @@ class CoderClient:
                                     yield {"type": "error", "content": str(data)}
                             except json.JSONDecodeError:
                                 pass
+                    yield {"type": "error", "content": "Stream ended before completion. Retry the request."}
         except httpx.ConnectError:
             yield {"type": "error", "content": "Cannot connect to Anthropic API."}
         except httpx.TimeoutException:
             yield {"type": "error", "content": "Request timed out."}
+        except httpx.HTTPError as exc:
+            yield {"type": "error", "content": f"Network error talking to Anthropic API: {exc.__class__.__name__}."}
 
     async def chat_sync(
         self,

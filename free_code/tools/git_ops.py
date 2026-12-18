@@ -61,7 +61,7 @@ def git_commit(
     # Stage files
     if files:
         for f in files:
-            result = _git(["add", f], cwd=_project_root)
+            result = _git(["--literal-pathspecs", "add", "--", f], cwd=_project_root)
             if "Error" in result:
                 return result
     else:
