@@ -43,12 +43,12 @@ free-code run "Add unit tests"     # Execute a task
 
 ## What is this?
 
-This npm package is a thin wrapper around the `free-code` Python CLI. On `npm install`, it automatically installs the Python package via pip. The `free-code` command then delegates to the Python binary.
+This npm package is a thin wrapper around the `free-code` Python CLI. On `npm install`, it installs the matching Python release via pip in a private virtual environment (requires Python venv support). The `free-code` command then delegates to the Python binary.
 
 If you already have Python, you can skip npm and install directly:
 
 ```bash
-pip install free-code
+pip install freeai-code
 ```
 
 ## Features

@@ -67,7 +67,7 @@ def test_yes_does_not_cover_dangerous_commands(tmp_path):
 def test_tool_failure_reports_telemetry_without_values(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(telemetry, "submit", lambda ev, **kw: seen.append(ev) or True)
-    a = make(tmp_path, [call("file_read", path="/secret/path/nope.txt"), "ok"])
+    a = make(tmp_path, [call("file_read", path="missing/secret/path/nope.txt"), "ok"])
     asyncio.run(a.chat("read"))
     assert seen and seen[0]["kind"] == "tool_failure" and seen[0]["error_class"] == "not_found"
     assert "/secret" not in json.dumps(seen[0])
