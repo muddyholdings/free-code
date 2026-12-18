@@ -258,7 +258,7 @@ def chat(cont: bool = False, resume_id: Optional[str] = None, rc_on: bool = Fals
                 console.print(agent.toolset.prompt_section(), highlight=False)
                 continue
             elif cmd == "/sessions":
-                _show_sessions(project_root)
+                _show_sessions(project_root, rest)
                 continue
             elif cmd == "/resume":
                 from free_code import sessions as sessions_mod
@@ -507,23 +507,31 @@ def _show_models(args: str) -> None:
         console.print(f"[dim]{len(models) - 60} more: narrow with a search word, --free or --paid.[/dim]")
 
 
-def _show_sessions(project_root: Path) -> None:
+def _show_sessions(project_root: Optional[Path], search: str = "", as_json: bool = False) -> None:
     import time as _time
 
     from free_code import sessions as sessions_mod
 
-    items = sessions_mod.list_sessions(project_root)
+    items = sessions_mod.list_sessions(project_root, search=search)
+    if as_json:
+        import json
+
+        click.echo(json.dumps(items, ensure_ascii=True))
+        return
+    if search and not items:
+        console.print("[dim]No matching sessions.[/dim]")
+        return
     if not items:
         console.print("[dim]No saved sessions for this project yet.[/dim]")
         return
-    table = Table(title="Sessions (this project)", show_header=True, header_style="bold")
+    table = Table(title="Sessions (this project)" if project_root else "Sessions (all projects)", show_header=True, header_style="bold")
     table.add_column("ID", style="cyan")
     table.add_column("Updated")
     table.add_column("Msgs", justify="right")
     table.add_column("First request")
     for it in items[:20]:
         table.add_row(it["id"], _time.strftime("%Y-%m-%d %H:%M", _time.localtime(it["updated"] or 0)),
-                      str(it["turns"]), it.get("title") or "")
+                      str(it["turns"]), Text(it.get("title") or ""))
     console.print(table)
     console.print("[dim]Resume: free-code --resume <id>   or   free-code --continue[/dim]")
 
@@ -950,9 +958,11 @@ def tools(refresh: bool) -> None:
 
 @main.command("sessions")
 @click.option("--all", "all_projects", is_flag=True, help="Sessions from every project, not just this one.")
-def sessions_cmd(all_projects: bool) -> None:
+@click.option("--search", default="", metavar="TEXT", help="Search past requests locally.")
+@click.option("--json", "as_json", is_flag=True, help="Print matching session metadata as JSON.")
+def sessions_cmd(all_projects: bool, search: str, as_json: bool) -> None:
     """List saved sessions you can resume."""
-    _show_sessions(None if all_projects else get_project_root())
+    _show_sessions(None if all_projects else get_project_root(), search, as_json)
 
 
 @main.group()

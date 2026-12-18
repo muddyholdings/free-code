@@ -347,3 +347,6 @@ free-code
 ## License
 
 MIT
+
+### Find a previous request
+Use `free-code sessions --search "migration"` or type `/sessions migration` in chat. Search runs locally on retained requests in this project. Add `--all` to include other projects or `--json` for metadata including titles and paths. Treat that output as private. Resume with `free-code --resume ID`.

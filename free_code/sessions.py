@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -34,7 +35,7 @@ def _title(messages: List[Dict[str, str]]) -> str:
 def save(session_id: str, project_root: Path, model: str, messages: List[Dict[str, str]],
          directory=None) -> Optional[Path]:
     directory = directory or SESSIONS_DIR
-    if not messages:
+    if not messages or not re.fullmatch(r"[A-Za-z0-9_-]+", session_id):
         return None
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -73,7 +74,7 @@ def _prune(directory: Path) -> None:
             pass
 
 
-def list_sessions(project_root: Optional[Path] = None, directory=None) -> List[Dict[str, Any]]:
+def list_sessions(project_root: Optional[Path] = None, directory=None, *, search: str = "") -> List[Dict[str, Any]]:
     directory = directory or SESSIONS_DIR
     out: List[Dict[str, Any]] = []
     for p in directory.glob("*.json"):
@@ -83,6 +84,14 @@ def list_sessions(project_root: Optional[Path] = None, directory=None) -> List[D
             continue
         if project_root is not None and d.get("project") != str(project_root):
             continue
+        if search and not any(
+            isinstance(m, dict) and m.get("role") == "user"
+            and isinstance(m.get("content"), str)
+            and not m["content"].startswith(("[Tool result", "(Tool", "(Previous conversation with"))
+            and search.casefold() in m["content"].casefold()
+            for m in d.get("messages", [])
+        ):
+            continue
         out.append({k: d.get(k) for k in ("id", "project", "model", "created", "updated", "title")}
                    | {"turns": len(d.get("messages", []))})
     return sorted(out, key=lambda d: d.get("updated") or 0, reverse=True)
@@ -91,7 +100,7 @@ def list_sessions(project_root: Optional[Path] = None, directory=None) -> List[D
 def load(session_id: str, directory=None) -> Optional[Dict[str, Any]]:
     """Load by id or unique id prefix."""
     directory = directory or SESSIONS_DIR
-    if not session_id or "/" in session_id or ".." in session_id:
+    if not session_id or not re.fullmatch(r"[A-Za-z0-9_-]+", session_id):
         return None
     exact = directory / f"{session_id}.json"
     try:
