@@ -2,7 +2,7 @@
 
 Free AI coding assistant for your terminal. A free, open-source alternative to Claude Code, Cursor, and GitHub Copilot.
 
-**[Install guide](https://free.ai/code/cli/)** | **[Website](https://free.ai/coder/)** | **[PyPI](https://pypi.org/project/freeai-code/)** | **[npm](https://www.npmjs.com/package/freeai-code)** | **[Web IDE](https://free.ai/coder/)**
+**[Install guide](https://free.ai/code/cli/)** | **[Compare local, web and GitHub workflows](https://free.ai/code/cli/#choose)** | **[PyPI](https://pypi.org/project/freeai-code/)** | **[npm](https://www.npmjs.com/package/freeai-code)** | **[Web IDE](https://free.ai/coder/)**
 
 ## Install
 
@@ -30,6 +30,17 @@ npm install -g freeai-code   # needs Python 3.9+ on the machine
 ```
 
 Step-by-step setup, sign-in, models, uninstall and troubleshooting: **https://free.ai/code/cli/**
+
+## Try a read-only first task
+
+Open a checkout and run this from its root.
+
+```bash
+free-code --help
+free-code ask "Which files define the test command? Show the paths and explain how to run it without editing anything."
+```
+
+For a new project without a local checkout, [preview a page in the browser](https://free.ai/coder/). For a branch on a remote repository, see the [GitHub guide](https://free.ai/coder/about/#github).
 
 ## First run
 
