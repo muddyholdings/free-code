@@ -22,7 +22,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(telemetry, "QUEUE_FILE", cfg_dir / "telemetry-queue.jsonl")
     # No test may reach the live telemetry endpoint: point it at a closed
     # loopback port so a path that forgets to stub the transport fails locally.
-    monkeypatch.setattr(telemetry, "TELEMETRY_URL", "http://127.0.0.1:9/telemetry-stub/")
+    monkeypatch.setattr(telemetry, "TELEMETRY_URL", "http://127.0.0.1:9/api/v1/code/telemetry/")
     monkeypatch.setattr(updater, "STATE_FILE", cfg_dir / "state.json")
     monkeypatch.setattr(rc, "STATE_FILE", cfg_dir / "rc.json")
     for var in ("FREE_CODE_NO_TELEMETRY", "DO_NOT_TRACK", "FREE_CODE_NO_MANIFEST", "FREE_CODE_NO_UPDATE_CHECK",
