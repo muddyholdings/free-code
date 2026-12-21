@@ -126,6 +126,25 @@ def test_unknown_kind_dropped():
     assert not t.submit({"kind": "keylog"}, client=transport_client())
 
 
-def test_report_exception_never_raises():
+def test_report_exception_never_raises(monkeypatch):
+    # No client is passed down this path, so stub the transport: the real one
+    # posted a crash report to the live endpoint on every test run.
+    sink, urls = [], []
+
+    def fake_post(event, client=None):
+        sink.append(event)
+        urls.append(t.TELEMETRY_URL)
+        return True
+
+    monkeypatch.setattr(t, "TELEMETRY_URL", "http://127.0.0.1:9/stub/")
+    monkeypatch.setattr(t, "_post", fake_post)
     t.set_enabled(True)
-    t.report_exception(ValueError("x"), wait=False)
+    t.report_exception(ValueError("x"), wait=True)
+    assert len(sink) == 1 and sink[0]["kind"] == "crash"
+    assert urls == ["http://127.0.0.1:9/stub/"]
+
+    def boom(event, client=None):
+        raise RuntimeError("transport broke")
+
+    monkeypatch.setattr(t, "_post", boom)
+    t.report_exception(ValueError("y"), wait=True)
